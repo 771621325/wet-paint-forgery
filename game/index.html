@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WET PAINT — the spot-the-difference forgery that repaints itself</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: #171310 radial-gradient(1100px 500px at 50% -80px, #3d2c1c 0%, #171310 62%);
+    color: #f3e7cf; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center;
+    user-select: none; -webkit-user-select: none;
+  }
+  #wrap { width: min(1280px, 99vw); padding: 6px 8px 4px; }
+  header { display: flex; align-items: center; gap: 12px; height: 50px; }
+  #title { line-height: 1; white-space: nowrap; }
+  #title .big { font-size: 27px; font-weight: 900; letter-spacing: 2px; color: #ffd76a; text-shadow: 0 2px 0 #7a4a12; }
+  #title .sub { font-size: 10.5px; letter-spacing: 1.6px; color: #d8bd8a; text-transform: uppercase; margin-top: 2px; }
+  .plaque {
+    background: linear-gradient(#2e2115, #241a10); border: 1px solid #8a6a35; border-radius: 8px;
+    padding: 4px 12px; text-align: center; box-shadow: inset 0 1px 0 #ffffff22, 0 2px 6px #0008;
+  }
+  .plaque .lab { font-size: 9px; letter-spacing: 2px; color: #c9a86a; text-transform: uppercase; }
+  .plaque .val { font-size: 20px; font-weight: 900; line-height: 1.05; color: #fff3d6; font-variant-numeric: tabular-nums; }
+  #counterPlaque { border-color: #ffd76a; background: linear-gradient(#4a3410, #33240c); }
+  #counterPlaque .val { color: #ffd76a; font-size: 22px; }
+  #scenePlaque { flex: 1; min-width: 0; }
+  #scenePlaque .val { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #repaintPlaque.warn { border-color: #ff5a4a; animation: pulse .5s infinite alternate; }
+  #repaintPlaque.warn .val { color: #ff8a76; }
+  @keyframes pulse { from { box-shadow: 0 0 0 #ff5a4a00; } to { box-shadow: 0 0 14px #ff5a4a99; } }
+  #stage { display: flex; gap: 8px; align-items: stretch; }
+  .frame {
+    flex: 1; background: linear-gradient(145deg, #8a6a35, #5d4520 40%, #97753c 70%, #4c3818);
+    padding: 7px; border-radius: 6px; box-shadow: 0 6px 18px #000a, inset 0 1px 0 #ffe9b0;
+    position: relative;
+  }
+  .frame .tag {
+    position: absolute; top: 11px; left: 12px; z-index: 3; font-size: 10px; font-weight: 900; letter-spacing: 2px;
+    background: #171310cc; color: #ffd76a; padding: 2px 8px; border-radius: 3px; border: 1px solid #8a6a35;
+  }
+  .frame.forgery .tag { color: #ff9a86; border-color: #a44a3a; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 2px; cursor: crosshair; background: #87b5d6; }
+  #divider {
+    width: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+    background: linear-gradient(#2e2115, #1d150d); border: 1px solid #8a6a35; border-radius: 8px; padding: 8px 0;
+  }
+  #divider .vs { font-size: 15px; font-weight: 900; color: #ffd76a; letter-spacing: 1px; }
+  #divider .arrow { color: #c9a86a; font-size: 17px; line-height: .8; }
+  .dot { width: 15px; height: 15px; border-radius: 50%; border: 2px solid #8a6a35; background: #171310; }
+  .dot.found { background: #3fae5a; border-color: #bff0cd; box-shadow: 0 0 7px #3fae5a; }
+  #banner {
+    position: fixed; left: 50%; top: 64px; transform: translateX(-50%) scale(.9); z-index: 9;
+    background: #7c1d12; color: #ffe9d6; border: 2px solid #ffb199; border-radius: 10px;
+    font-size: 21px; font-weight: 900; letter-spacing: 1px; padding: 8px 22px; opacity: 0; pointer-events: none;
+    transition: opacity .18s, transform .18s; box-shadow: 0 8px 24px #000c; white-space: nowrap;
+  }
+  #banner.show { opacity: 1; transform: translateX(-50%) scale(1); }
+  footer { display: flex; align-items: center; gap: 7px; height: 52px; }
+  button {
+    font-family: inherit; cursor: pointer; border: 1px solid #8a6a35; color: #f3e7cf;
+    background: linear-gradient(#3a2a18, #2a1e11); border-radius: 8px; padding: 7px 12px;
+    font-size: 13.5px; font-weight: 700; box-shadow: 0 2px 5px #0007;
+  }
+  button:hover { border-color: #ffd76a; color: #ffd76a; }
+  button.on { background: linear-gradient(#8a5d14, #6b470d); color: #fff3d6; border-color: #ffd76a; }
+  button:disabled { opacity: .38; cursor: default; }
+  .levels { display: flex; gap: 4px; }
+  .levels button { padding: 6px 0; width: 30px; font-size: 13px; }
+  .levels button.done { border-color: #3fae5a; color: #9fe8b4; }
+  select {
+    font-family: inherit; background: #2a1e11; color: #f3e7cf; border: 1px solid #8a6a35;
+    border-radius: 8px; padding: 7px 6px; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  }
+  #hintLine { font-size: 12px; color: #c9a86a; margin-left: auto; text-align: right; line-height: 1.25; }
+  #overlay {
+    position: fixed; inset: 0; background: #100c08b8; display: none; align-items: center; justify-content: center; z-index: 10;
+  }
+  #overlay.show { display: flex; }
+  #card {
+    background: linear-gradient(#332612, #211809); border: 2px solid #ffd76a; border-radius: 16px;
+    padding: 30px 46px; text-align: center; box-shadow: 0 18px 50px #000; max-width: 560px;
+  }
+  #card h2 { font-size: 34px; color: #ffd76a; letter-spacing: 1px; margin-bottom: 6px; }
+  #card p { font-size: 16px; color: #e8d5ae; line-height: 1.5; margin-bottom: 8px; }
+  #card .stars { font-size: 38px; color: #ffd76a; letter-spacing: 8px; margin: 4px 0 10px; }
+  #card button { font-size: 16px; padding: 10px 20px; margin: 4px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <div id="title"><div class="big">WET PAINT</div><div class="sub">The forgery repaints itself</div></div>
+    <div class="plaque" id="scenePlaque"><div class="lab" id="sceneLab">Gallery 1 of 12 · Classic</div><div class="val" id="sceneName">Harbour at First Light</div></div>
+    <div class="plaque" id="counterPlaque"><div class="lab">Differences found</div><div class="val" id="counter">0 / 8 · 8 REMAIN</div></div>
+    <div class="plaque"><div class="lab" id="timerLab">Time</div><div class="val" id="timer">0:00</div></div>
+    <div class="plaque"><div class="lab">Score · Streak</div><div class="val" id="score">0 · x0</div></div>
+    <div class="plaque" id="repaintPlaque"><div class="lab">Forger repaints in</div><div class="val" id="repaint">30s</div></div>
+  </header>
+  <div id="stage">
+    <div class="frame"><div class="tag">ORIGINAL</div><canvas id="left" width="1180" height="736"></canvas></div>
+    <div id="divider"><div class="vs">VS</div><div class="arrow">&#9654;</div><div id="dots"></div><div class="arrow">&#9664;</div></div>
+    <div class="frame forgery"><div class="tag">FORGERY</div><canvas id="right" width="1180" height="736"></canvas></div>
+  </div>
+  <footer>
+    <div class="levels" id="levels"></div>
+    <select id="tier" title="Difficulty tier">
+      <option value="0">Novice · 5</option>
+      <option value="1">Easy · 6</option>
+      <option value="2" selected>Classic · 8</option>
+      <option value="3">Expert · 9</option>
+      <option value="4">Master · 10</option>
+    </select>
+    <button id="modeBtn" title="90-second streak blitz across scenes">Blitz 90s</button>
+    <button id="hintBtn">Hint (H)</button>
+    <button id="restartBtn">Restart (R)</button>
+    <button id="nextBtn">Next &#9654;</button>
+    <button id="soundBtn" title="Toggle sound">&#9834;</button>
+    <div id="hintLine">Click a difference on <b>either</b> painting.<br>Unfound forgeries migrate when the repaint timer runs out.</div>
+  </footer>
+</div>
+<div id="banner"></div>
+<div id="overlay"><div id="card">
+  <h2 id="cardTitle">Forgery exposed!</h2>
+  <div class="stars" id="cardStars">&#9733;&#9733;&#9733;</div>
+  <p id="cardText"></p>
+  <button id="cardNext">Next gallery &#9654;</button>
+  <button id="cardAgain">Replay</button>
+</div></div>
+<script>
+'use strict';
+/* ================================================================
+   WET PAINT — the spot-the-difference forgery that repaints itself
+   12 hand-built scenes · 120 authored differences · 5 difficulty
+   tiers (5/6/8/9/10 differences) · campaign + 90-second streak
+   blitz · hint / timer / score / streak / win / restart.
+   Counter-conventional rule: on Classic tier and above, a repaint
+   countdown runs; when it expires, ONE still-unfound difference
+   migrates — the forger repaints it onto a different object, so a
+   memorised "remaining spots" list rots under the player.
+   Every scene is procedurally painted on canvas from the data
+   tables below; differences are removed / moved / recoloured /
+   resized / flipped / re-patterned / rotated objects.
+   ================================================================ */
+const W = 590, H = 368;                 // design units per painting
+const COLS = 9, ROWS = 5;
+const cellX = c => 44 + c * 62.5;
+const cellY = r => 54 + r * 66;
+
+/* Difficulty tiers: differences per scene, repaint period (s, 0=off), hints */
+const TIERS = [
+  { name: 'Novice',  diffs: 5,  repaint: 0,  hints: 5 },
+  { name: 'Easy',    diffs: 6,  repaint: 0,  hints: 4 },
+  { name: 'Classic', diffs: 8,  repaint: 30, hints: 3 },
+  { name: 'Expert',  diffs: 9,  repaint: 22, hints: 2 },
+  { name: 'Master',  diffs: 10, repaint: 15, hints: 1 },
+];
+const MUTATIONS = ['recolour','remove','move','resize','flip','pattern','rotate','recolour','move','remove'];
+const ASYMMETRIC = new Set(['boat','bird','flag','cat','rocket','kite','umbrella','fish','key','train','tent']);
+
+/* Prop legend: layout character -> painted object type */
+const PROPS = {
+  b:'boat', a:'anchor', g:'bird', l:'lantern', f:'flag', r:'barrel', c:'crate', s:'shell',
+  w:'wheel', h:'house', p:'pine', m:'mushroom', o:'flower', n:'balloon', k:'kite', t:'star',
+  e:'planet', q:'rocket', d:'cactus', u:'book', y:'cup', i:'lamp', v:'umbrella', x:'cat',
+  z:'tent', j:'gift', '0':'clock', '1':'fish', '2':'key', '3':'snow', '4':'train', '5':'crown',
+};
+
+/* 12 hand-built scenes. Layout: 5 rows x 9 columns of prop characters ('.' = empty).
+   Each scene carries 10 authored difference slots (120 in total); the tier picks
+   how many of them are live. Palettes and backdrop painters differ per scene. */
+const SCENES = [
+ { name:'Harbour at First Light', kind:'coast', seed:11,
+   sky:['#8ec9e8','#f7d9a0'], far:'#5b84a8', ground:'#2e7fa8', ground2:'#256b8f', sun:'#ffdf7a', sunPos:[500,52],
+   cols:['#d94f3d','#f2a541','#2a9d8f','#e9c46a','#4361ee','#ef476f','#f4f1de','#7b5ea7'],
+   layout:['g.f.g.k.g','blfablbfa','rclwrc1lr','1s1crs1cs','swr1s1wrs'] },
+ { name:'The Lantern Market', kind:'market', seed:23,
+   sky:['#2b2a5e','#7a3b69'], far:'#3d2b52', ground:'#4a3350', ground2:'#3c2942', sun:'#f4f1de', sunPos:[70,46],
+   cols:['#ffb703','#fb8500','#ef476f','#06d6a0','#ffd166','#e63946','#9b5de5','#f15bb5'],
+   layout:['lnllnllnl','fvlvfvfvf','rcyjrcyrc','yjxryjxyr','cjrcjrcjr'] },
+ { name:'Pinewood Hollow', kind:'forest', seed:37,
+   sky:['#a8d8b9','#eaf6d8'], far:'#4a7c59', ground:'#3d6b45', ground2:'#2f5738', sun:'#fff3b0', sunPos:[505,50],
+   cols:['#e63946','#f4a261','#e9c46a','#bc6c25','#ef476f','#90e0a8','#f1fa8c','#ff8fa3'],
+   layout:['g.pgpg.pg','ppmpmpmpp','omoxomoxo','mxomxomxm','oomoomoom'] },
+ { name:'Orbital Dock Nine', kind:'space', seed:41,
+   sky:['#0b1035','#1d2a6b'], far:'#28336e', ground:'#39406e', ground2:'#2c3258', sun:'#cfe8ff', sunPos:[520,44],
+   cols:['#ffd166','#ef476f','#06d6a0','#4cc9f0','#f72585','#e0e1dd','#ff9e00','#90e0ef'],
+   layout:['t.eqt.et.','qtl2tqltq','clclclclc','2c0c2c0c2','cwcwcwcwc'] },
+ { name:'Caravan of the Red Dunes', kind:'desert', seed:53,
+   sky:['#f7c873','#fde8c8'], far:'#d98e4a', ground:'#e8b06a', ground2:'#d99e52', sun:'#fff0b3', sunPos:[88,54],
+   cols:['#c0392b','#8e44ad','#16a085','#d35400','#b03a5b','#7d6608','#a93226','#1a7a6d'],
+   layout:['g.f.g.f.g','dzdzzdzdz','rdyrdyrdy','ydrydrydr','drdydrdyd'] },
+ { name:'Bakery Row at Dawn', kind:'street', seed:67,
+   sky:['#f6c6a5','#fdeeda'], far:'#b07a5e', ground:'#8a6a58', ground2:'#755747', sun:'#ffdf7a', sunPos:[500,48],
+   cols:['#d94f3d','#f2a541','#2a9d8f','#e76f51','#4361ee','#ef476f','#e9c46a','#7b5ea7'],
+   layout:['fhfhfhfhf','hlhlhlhlh','xyjxyjxyj','cyrcyrcyr','rcrcrcrcr'] },
+ { name:'The Glass Reef Aquarium', kind:'aquarium', seed:71,
+   sky:['#0e5a7a','#2a9d8f'], far:'#0a4763', ground:'#e8d8a8', ground2:'#d9c48c', sun:'#bff3ff', sunPos:[500,40],
+   cols:['#ffb703','#ef476f','#06d6a0','#f72585','#ffd166','#ff8fa3','#4cc9f0','#e0e1dd'],
+   layout:['1.1.1.1.1','s1s1s1s1s','1s1s1s1s1','ss1ss1ss1','s1ss1ss1s'] },
+ { name:'Alpine Village, First Snow', kind:'mountain', seed:83,
+   sky:['#b8d4ea','#eef6fc'], far:'#7a9cc4', ground:'#eef4fa', ground2:'#dbe8f2', sun:'#fff6d8', sunPos:[84,48],
+   cols:['#d94f3d','#2a7f9d','#e9c46a','#3d6b45','#ef476f','#f2a541','#4361ee','#8a5a2b'],
+   layout:['g.3g3g.3g','phphphphp','h3lh3lh3l','xlx3xlx3x','3r3c3r3c3'] },
+ { name:'The Cartographer\u2019s Library', kind:'library', seed:97,
+   sky:['#5a3d24','#7a5636'], far:'#4a3018', ground:'#6b4a2a', ground2:'#573b20', sun:'#ffd98a', sunPos:[512,52],
+   cols:['#c0392b','#2874a6','#1e8449','#b7950b','#7d3c98','#ca6f1e','#148f77','#922b21'],
+   layout:['u0ulu0ulu','lululu0ul','u2uyu2uyu','yuxyuyxuy','uu2uu2uu2'] },
+ { name:'Night Train to Port Sable', kind:'train', seed:103,
+   sky:['#232946','#4a4e7a'], far:'#2e3358', ground:'#3a3f5e', ground2:'#2e3350', sun:'#f4f1de', sunPos:[76,44],
+   cols:['#ffd166','#ef476f','#06d6a0','#f2a541','#4cc9f0','#e63946','#e0e1dd','#9b5de5'],
+   layout:['t.lt.lt.l','4l4l4l4l4','lcjlcjlcj','jrcjrcjrc','wcwcwcwcw'] },
+ { name:'Festival of Paper Kites', kind:'festival', seed:113,
+   sky:['#7ec8e3','#d8f3dc'], far:'#5aa469', ground:'#69a85e', ground2:'#578f4e', sun:'#ffdf7a', sunPos:[500,50],
+   cols:['#ef476f','#ffd166','#06d6a0','#118ab2','#f72585','#ff9e00','#9b5de5','#e63946'],
+   layout:['knknknknk','nknknknkn','fvjfvjfvj','jxjxjxjxj','ojojojojo'] },
+ { name:'Lighthouse Keeper\u2019s Cove', kind:'lighthouse', seed:127,
+   sky:['#3a5a8c','#e8a87c'], far:'#2e4a74', ground:'#2e6f8e', ground2:'#256078', sun:'#ffb37a', sunPos:[500,120],
+   cols:['#f4f1de','#d94f3d','#f2a541','#2a9d8f','#e9c46a','#ef476f','#4361ee','#ffb703'],
+   layout:['g.lg.lg.l','blfblfblb','ac1ac1ac1','1s1s1s1s1','swaswaswa'] },
+];
+/* ---------- deterministic rng (same painting every load) ---------- */
+function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+const INK = 'rgba(30,22,14,0.55)';
+function outline(ctx) { ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke(); }
+
+/* ---------- backdrop painters: 12 scene kinds ---------- */
+function paintBackdrop(ctx, sc) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, sc.sky[0]); g.addColorStop(0.72, sc.sky[1]); g.addColorStop(0.721, sc.ground); g.addColorStop(1, sc.ground2);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const R = rng(sc.seed * 7919);
+  // sun / moon with halo
+  const [sx, sy] = sc.sunPos;
+  const halo = ctx.createRadialGradient(sx, sy, 4, sx, sy, 74);
+  halo.addColorStop(0, sc.sun); halo.addColorStop(0.35, sc.sun + '88'); halo.addColorStop(1, sc.sun + '00');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(sx, sy, 74, 0, 7); ctx.fill();
+  ctx.fillStyle = sc.sun; ctx.beginPath(); ctx.arc(sx, sy, 24, 0, 7); ctx.fill(); outline(ctx);
+  if (sc.kind === 'space' || sc.kind === 'train' || sc.kind === 'market') {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 90; i++) { ctx.globalAlpha = 0.35 + R() * 0.65; ctx.fillRect(R() * W, R() * 240, 2, 2); }
+    ctx.globalAlpha = 1;
+  }
+  if (sc.kind === 'aquarium') {  // god rays + bubbles
+    ctx.fillStyle = 'rgba(200,245,255,0.13)';
+    for (let i = 0; i < 5; i++) { ctx.beginPath(); const x = 40 + i * 125; ctx.moveTo(x, 0); ctx.lineTo(x + 46, 0); ctx.lineTo(x + 96, 300); ctx.lineTo(x + 6, 300); ctx.fill(); }
+    ctx.strokeStyle = 'rgba(220,250,255,0.75)'; ctx.lineWidth = 1.4;
+    for (let i = 0; i < 42; i++) { ctx.beginPath(); ctx.arc(R() * W, R() * 320, 2 + R() * 5, 0, 7); ctx.stroke(); }
+  }
+  // distant silhouette band, shaped per scene kind
+  ctx.fillStyle = sc.far;
+  const base = 268;
+  if (sc.kind === 'mountain' || sc.kind === 'desert' || sc.kind === 'forest') {
+    ctx.beginPath(); ctx.moveTo(0, base);
+    for (let x = 0; x <= W; x += 42) ctx.lineTo(x + 21, base - 46 - R() * 78), ctx.lineTo(x + 42, base);
+    ctx.lineTo(W, base); ctx.fill();
+    if (sc.kind === 'mountain') { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 8; i++) { const x = 30 + i * 72; ctx.beginPath(); ctx.moveTo(x - 13, base - 78); ctx.lineTo(x, base - 104); ctx.lineTo(x + 13, base - 78); ctx.lineTo(x + 5, base - 84); ctx.lineTo(x, base - 76); ctx.lineTo(x - 6, base - 85); ctx.fill(); } }
+  } else if (sc.kind === 'library') {
+    for (let x = 6; x < W; x += 74) { ctx.fillRect(x, 58, 64, 212); ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      for (let y = 74; y < 258; y += 34) ctx.fillRect(x + 5, y, 54, 4); ctx.fillStyle = sc.far; }
+  } else if (sc.kind === 'space') {
+    for (let i = 0; i < 7; i++) { const x = 30 + i * 84, hgt = 60 + R() * 90;
+      ctx.fillRect(x, base - hgt, 40, hgt); ctx.beginPath(); ctx.arc(x + 20, base - hgt, 20, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#ffd166'; for (let y = base - hgt + 16; y < base - 10; y += 18) ctx.fillRect(x + 8 + R() * 18, y, 6, 6); ctx.fillStyle = sc.far; }
+  } else if (sc.kind === 'coast' || sc.kind === 'lighthouse' || sc.kind === 'aquarium') {
+    ctx.beginPath(); ctx.moveTo(0, base - 34);
+    for (let x = 0; x <= W; x += 30) ctx.quadraticCurveTo(x + 15, base - 52 - R() * 16, x + 30, base - 34);
+    ctx.lineTo(W, base + 8); ctx.lineTo(0, base + 8); ctx.fill();
+    if (sc.kind === 'lighthouse') {  // the lighthouse itself, striped
+      ctx.save(); ctx.translate(548, 268);
+      for (let i = 0; i < 6; i++) { ctx.fillStyle = i % 2 ? '#d94f3d' : '#f4f1de'; ctx.fillRect(-13 + i * 0.7, -150 + i * 25, 26 - i * 1.4, 25); }
+      ctx.fillStyle = '#2b2118'; ctx.fillRect(-10, -168, 20, 18); ctx.fillStyle = '#ffd76a'; ctx.fillRect(-6, -164, 12, 10);
+      ctx.fillStyle = 'rgba(255,215,106,0.20)'; ctx.beginPath(); ctx.moveTo(-6, -159); ctx.lineTo(-190, -196); ctx.lineTo(-190, -118); ctx.fill();
+      ctx.restore();
+    }
+  } else {  // market / street / train / festival: rooftops and awnings
+    for (let x = -10; x < W; x += 68) { const hgt = 78 + R() * 74;
+      ctx.fillRect(x, base - hgt, 60, hgt);
+      ctx.beginPath(); ctx.moveTo(x - 4, base - hgt); ctx.lineTo(x + 30, base - hgt - 26); ctx.lineTo(x + 64, base - hgt); ctx.fill();
+      ctx.fillStyle = 'rgba(255,214,120,0.9)';
+      for (let wy = base - hgt + 16; wy < base - 14; wy += 24) for (let wx = x + 9; wx < x + 46; wx += 19) if (R() > 0.35) ctx.fillRect(wx, wy, 9, 12);
+      ctx.fillStyle = sc.far; }
+    if (sc.kind === 'festival' || sc.kind === 'market') {  // bunting strings
+      for (let row = 0; row < 2; row++) { const y0 = 26 + row * 44;
+        ctx.strokeStyle = 'rgba(40,26,14,0.6)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, y0);
+        ctx.quadraticCurveTo(W / 2, y0 + 34, W, y0); ctx.stroke();
+        for (let i = 0; i < 16; i++) { const t = (i + 0.5) / 16, x = t * W, y = y0 + 2 * 34 * t * (1 - t);
+          ctx.fillStyle = sc.cols[i % sc.cols.length];
+          ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 17); ctx.fill(); } }
+    }
+  }
+  // ground texture: speckles, planks or waves by kind
+  const R2 = rng(sc.seed * 104729);
+  if (sc.kind === 'coast' || sc.kind === 'lighthouse' || sc.kind === 'aquarium') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 34; i++) { const x = R2() * W, y = 282 + R2() * 78;
+      ctx.beginPath(); ctx.arc(x, y, 9 + R2() * 10, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); }
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    for (let i = 0; i < 130; i++) ctx.fillRect(R2() * W, 272 + R2() * 92, 3 + R2() * 9, 2.4);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    for (let i = 0; i < 60; i++) ctx.fillRect(R2() * W, 272 + R2() * 92, 4 + R2() * 8, 2);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(0, 266, W, 3);
+}
+
+/* ---------- prop painters (32 object types) ---------- */
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, Math.max(0, ((n >> 16) & 255) * f)), g = Math.min(255, Math.max(0, ((n >> 8) & 255) * f)), b = Math.min(255, Math.max(0, (n & 255) * f));
+  return `rgb(${r|0},${g|0},${b|0})`; }
+function drawProp(ctx, type, x, y, s, col, flip, pattern) {
+  ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1);
+  const u = s / 20;                       // unit: prop spans roughly 40u wide
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const dark = shade(col, 0.62), light = shade(col, 1.35);
+  const P = (pts, fill) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0] * u, p[1] * u) : ctx.moveTo(p[0] * u, p[1] * u));
+    ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); outline(ctx); };
+  const C = (cx, cy, r, fill) => { ctx.beginPath(); ctx.arc(cx * u, cy * u, r * u, 0, 7); ctx.fillStyle = fill; ctx.fill(); outline(ctx); };
+  const Rr = (rx, ry, rw, rh, fill) => { ctx.fillStyle = fill; ctx.fillRect(rx * u, ry * u, rw * u, rh * u);
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.strokeRect(rx * u, ry * u, rw * u, rh * u); };
+  const stripes = () => { if (!pattern) return; ctx.save(); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = -3; i < 4; i++) ctx.fillRect(i * 7 * u - 2 * u, -24 * u, 3.4 * u, 48 * u); ctx.restore(); };
+  switch (type) {
+    case 'boat': P([[-17,8],[17,8],[11,17],[-11,17]], col); Rr(-1.4,-16,2.8,24,dark);
+      P([[1,-16],[1,4],[15,4]], '#f7f2e2'); P([[-1,-12],[-1,4],[-12,4]], light);
+      ctx.beginPath(); ctx.moveTo(-17*u,8*u); ctx.lineTo(17*u,8*u); ctx.lineTo(11*u,17*u); ctx.lineTo(-11*u,17*u); ctx.closePath(); stripes(); break;
+    case 'anchor': ctx.strokeStyle = dark; ctx.lineWidth = 4.4 * u;
+      ctx.beginPath(); ctx.moveTo(0,-8*u); ctx.lineTo(0,15*u); ctx.moveTo(-10*u,-2*u); ctx.lineTo(10*u,-2*u); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,4*u,13*u,0.25*Math.PI,0.75*Math.PI); ctx.stroke();
+      P([[-15,8],[-8,15],[-16,16]], col); P([[15,8],[8,15],[16,16]], col); C(0,-13,5,'none'); ctx.strokeStyle=col; ctx.lineWidth=3*u;
+      ctx.beginPath(); ctx.arc(0,-13*u,5*u,0,7); ctx.stroke(); break;
+    case 'bird': ctx.strokeStyle = dark; ctx.lineWidth = 3.6 * u;
+      ctx.beginPath(); ctx.arc(-8*u,2*u,9*u,Math.PI*1.05,Math.PI*1.95); ctx.stroke();
+      ctx.beginPath(); ctx.arc(8*u,2*u,9*u,Math.PI*1.05,Math.PI*1.95); ctx.stroke();
+      C(2,-4,4.6,col); P([[6,-5],[13,-3],[6,-1]], '#f2a541'); C(3,-5,1.2,'#1c1408'); break;
+    case 'lantern': Rr(-2,-19,4,5,dark); ctx.beginPath(); ctx.ellipse(0,0,11*u,15*u,0,0,7);
+      ctx.fillStyle = col; ctx.fill(); outline(ctx); stripes();
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.8*u;
+      for (const dx of [-7,0,7]) { ctx.beginPath(); ctx.ellipse(dx*u*0.55,0,Math.abs(dx)*u*0.62+0.1,15*u,0,0,7); ctx.stroke(); }
+      Rr(-4,14,8,4,dark); ctx.strokeStyle = '#e9c46a'; ctx.lineWidth = 2*u;
+      ctx.beginPath(); ctx.moveTo(0,18*u); ctx.lineTo(0,23*u); ctx.stroke(); break;
+    case 'flag': Rr(-14,-19,3,38,dark); P([[-11,-19],[17,-12],[-11,-4]], col);
+      ctx.beginPath(); ctx.moveTo(-11*u,-19*u); ctx.lineTo(17*u,-12*u); ctx.lineTo(-11*u,-4*u); ctx.closePath(); stripes(); C(-12.5,-20,3,'#e9c46a'); break;
+    case 'barrel': ctx.beginPath(); ctx.ellipse(0,0,12*u,16*u,0,0,7); ctx.fillStyle = col; ctx.fill(); outline(ctx); stripes();
+      ctx.strokeStyle = dark; ctx.lineWidth = 3*u;
+      for (const yy of [-9,0,9]) { ctx.beginPath(); ctx.ellipse(0,yy*u,12.4*u,4.4*u,0,0.12*Math.PI,0.88*Math.PI); ctx.stroke(); } break;
+    case 'crate': Rr(-14,-13,28,26,col); ctx.strokeStyle = dark; ctx.lineWidth = 2.6*u;
+      ctx.beginPath(); ctx.moveTo(-14*u,-13*u); ctx.lineTo(14*u,13*u); ctx.moveTo(14*u,-13*u); ctx.lineTo(-14*u,13*u); ctx.stroke();
+      if (pattern) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; C(0,0,5,'rgba(255,255,255,0.85)'); } break;
+    case 'shell': ctx.beginPath(); ctx.arc(0,8*u,15*u,Math.PI,0); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); outline(ctx); stripes();
+      ctx.strokeStyle = dark; ctx.lineWidth = 2*u;
+      for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(0,8*u); ctx.lineTo(i*6.4*u,8*u-Math.sqrt(225-i*i*41)*u); ctx.stroke(); }
+      Rr(-7,8,14,5,light); break;
+    case 'wheel': C(0,0,15,'none'); ctx.strokeStyle = col; ctx.lineWidth = 5*u;
+      ctx.beginPath(); ctx.arc(0,0,13.5*u,0,7); ctx.stroke();
+      ctx.strokeStyle = dark; ctx.lineWidth = 3*u;
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*13*u,Math.sin(a)*13*u); ctx.stroke(); }
+      C(0,0,4.4, pattern ? '#f7f2e2' : dark); break;
+    case 'house': Rr(-13,-2,26,17,col); P([[-17,-2],[0,-18],[17,-2]], dark);
+      Rr(-4,4,8,11,shade(col,0.5)); Rr(-10,-1,6,6,'#ffe9a8'); Rr(5,-1,6,6, pattern ? '#ff9a86' : '#ffe9a8');
+      Rr(8,-16,5,9,dark); break;
+    case 'pine': Rr(-2.4,10,4.8,8,'#6b4a2a');
+      P([[0,-21],[11,-4],[-11,-4]], col); P([[0,-13],[14,4],[-14,4]], shade(col,0.88)); P([[0,-4],[16,13],[-16,13]], shade(col,0.76));
+      if (pattern) { C(-6,2,2.6,'#ef476f'); C(6,-6,2.6,'#ffd166'); C(2,9,2.6,'#ef476f'); } break;
+    case 'mushroom': Rr(-5,2,10,14,'#f4ead2'); ctx.beginPath(); ctx.arc(0,3*u,16*u,Math.PI,0); ctx.closePath();
+      ctx.fillStyle = col; ctx.fill(); outline(ctx);
+      C(-8,-4,3,'#ffffff'); C(4,-10,3.6,'#ffffff'); C(9,-1,2.4,'#ffffff');
+      if (pattern) C(-2,-2,2.2,'#ffffff'); break;
+    case 'flower': ctx.strokeStyle = '#2f7a3d'; ctx.lineWidth = 3*u;
+      ctx.beginPath(); ctx.moveTo(0,19*u); ctx.quadraticCurveTo(2*u,8*u,0,0); ctx.stroke();
+      P([[0,12],[11,7],[10,15]], '#3fae5a');
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; C(Math.cos(a)*8, -8 + Math.sin(a)*8, 6, col); }
+      C(0,-8,5, pattern ? '#ffffff' : '#ffd166'); break;
+    case 'balloon': ctx.beginPath(); ctx.ellipse(0,-6*u,12*u,15*u,0,0,7); ctx.fillStyle = col; ctx.fill(); outline(ctx); stripes();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-4.5*u,-12*u,3.4*u,6*u,-0.4,0,7); ctx.fill();
+      P([[-3,9],[3,9],[0,13]], dark); ctx.strokeStyle = dark; ctx.lineWidth = 1.8*u;
+      ctx.beginPath(); ctx.moveTo(0,13*u); ctx.quadraticCurveTo(5*u,18*u,0,23*u); ctx.stroke(); break;
+    case 'kite': P([[0,-19],[13,-2],[0,17],[-13,-2]], col);
+      ctx.beginPath(); ctx.moveTo(0,-19*u); ctx.lineTo(13*u,-2*u); ctx.lineTo(0,17*u); ctx.lineTo(-13*u,-2*u); ctx.closePath(); stripes();
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.8*u;
+      ctx.beginPath(); ctx.moveTo(0,-19*u); ctx.lineTo(0,17*u); ctx.moveTo(-13*u,-2*u); ctx.lineTo(13*u,-2*u); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0,17*u); ctx.quadraticCurveTo(8*u,22*u,3*u,26*u); ctx.stroke();
+      P([[4,20],[10,19],[6,24]], '#ffd166'); break;
+    case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI/2 + i*Math.PI/5, r = i%2 ? 7.5 : 17;
+        pts.push([Math.cos(a)*r, Math.sin(a)*r]); } P(pts, col);
+      ctx.beginPath(); pts.forEach((p,i)=> i?ctx.lineTo(p[0]*u,p[1]*u):ctx.moveTo(p[0]*u,p[1]*u)); ctx.closePath(); stripes(); break; }
+    case 'planet': C(0,0,12,col); ctx.beginPath(); ctx.arc(0,0,12*u,0,7); stripes();
+      C(-4,-4,3.2,light); C(5,4,2.4,dark);
+      ctx.strokeStyle = pattern ? '#ffffff' : '#e9c46a'; ctx.lineWidth = 3.4*u;
+      ctx.beginPath(); ctx.ellipse(0,2*u,19*u,6*u,-0.32,0,7); ctx.stroke(); break;
+    case 'rocket': ctx.beginPath(); ctx.moveTo(0,-20*u); ctx.quadraticCurveTo(9*u,-8*u,8*u,8*u);
+      ctx.lineTo(-8*u,8*u); ctx.quadraticCurveTo(-9*u,-8*u,0,-20*u); ctx.fillStyle = '#f4f1de'; ctx.fill(); outline(ctx);
+      P([[-8,2],[-16,15],[-7,13]], col); P([[8,2],[16,15],[7,13]], col); C(0,-6,4.6,'#4cc9f0');
+      P([[-4,10],[4,10],[0,21]], '#fb8500'); if (pattern) P([[-2,10],[2,10],[0,17]], '#ffd166'); break;
+    case 'cactus': ctx.fillStyle = col;
+      const arm = (rx,ry,rw,rh) => { ctx.beginPath(); ctx.roundRect(rx*u,ry*u,rw*u,rh*u,4*u); ctx.fill(); outline(ctx); };
+      arm(-5,-18,10,36); arm(-15,-6,7,14); arm(-15,-6,12,6); arm(8,-12,7,16); arm(3,-12,12,6);
+      if (pattern) { C(0,-19,3.4,'#ef476f'); } C(0,-8,1.6,light); C(0,2,1.6,light); break;
+    case 'book': Rr(-11,-15,22,30,col); Rr(-11,-15,5,30,dark); Rr(-3,-10,11,3,'#f7f2e2'); Rr(-3,-4,11,3,'#f7f2e2');
+      if (pattern) C(3,7,4,'#ffd166'); break;
+    case 'cup': P([[-11,-8],[11,-8],[8,14],[-8,14]], col);
+      ctx.beginPath(); ctx.moveTo(-11*u,-8*u); ctx.lineTo(11*u,-8*u); ctx.lineTo(8*u,14*u); ctx.lineTo(-8*u,14*u); ctx.closePath(); stripes();
+      ctx.strokeStyle = dark; ctx.lineWidth = 3.4*u; ctx.beginPath(); ctx.arc(13*u,1*u,6*u,-1.2,1.2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(90,70,50,0.65)'; ctx.lineWidth = 2.2*u;
+      for (const dx of [-4,3]) { ctx.beginPath(); ctx.moveTo(dx*u,-13*u); ctx.quadraticCurveTo((dx+3)*u,-17*u,dx*u,-21*u); ctx.stroke(); } break;
+    case 'lamp': P([[-11,-4],[11,-4],[6,-18],[-6,-18]], col);
+      ctx.beginPath(); ctx.moveTo(-11*u,-4*u); ctx.lineTo(11*u,-4*u); ctx.lineTo(6*u,-18*u); ctx.lineTo(-6*u,-18*u); ctx.closePath(); stripes();
+      Rr(-1.6,-4,3.2,17,dark); Rr(-8,13,16,4,dark); C(0,-11,2.6,'#fff3b0'); break;
+    case 'umbrella': ctx.beginPath(); ctx.arc(0,4*u,17*u,Math.PI,0); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); outline(ctx); stripes();
+      ctx.strokeStyle = dark; ctx.lineWidth = 2*u;
+      for (const dx of [-11,0,11]) { ctx.beginPath(); ctx.moveTo(0,-13*u); ctx.quadraticCurveTo(dx*u,-4*u,dx*1.45*u,4*u); ctx.stroke(); }
+      ctx.strokeStyle = dark; ctx.lineWidth = 3*u; ctx.beginPath(); ctx.moveTo(0,4*u); ctx.lineTo(0,16*u);
+      ctx.arc(-4*u,16*u,4*u,0,Math.PI); ctx.stroke(); break;
+    case 'cat': ctx.beginPath(); ctx.ellipse(0,8*u,12*u,9*u,0,0,7); ctx.fillStyle = col; ctx.fill(); outline(ctx);
+      C(-8,-4,8,col); P([[-15,-9],[-14,-17],[-8,-11]], col); P([[-6,-11],[-2,-17],[-1,-9]], col);
+      C(-11,-5,1.5,'#1c1408'); C(-5,-5,1.5,'#1c1408');
+      ctx.strokeStyle = dark; ctx.lineWidth = 3.4*u; ctx.beginPath(); ctx.arc(13*u,4*u,8*u,-0.4,1.7); ctx.stroke();
+      if (pattern) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.4*u;
+        for (const dx of [-2,3,8]) { ctx.beginPath(); ctx.moveTo(dx*u,2*u); ctx.lineTo(dx*u,14*u); ctx.stroke(); } } break;
+    case 'tent': P([[0,-17],[18,15],[-18,15]], col);
+      ctx.beginPath(); ctx.moveTo(0,-17*u); ctx.lineTo(18*u,15*u); ctx.lineTo(-18*u,15*u); ctx.closePath(); stripes();
+      P([[0,-4],[8,15],[-8,15]], shade(col,0.45)); P([[0,-17],[6,-22],[0,-25]], '#ef476f'); break;
+    case 'gift': Rr(-13,-4,26,19,col); Rr(-15,-11,30,8,shade(col,1.18)); Rr(-3,-11,6,26, pattern ? '#ffffff' : '#ffd166');
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3*u;
+      ctx.beginPath(); ctx.ellipse(-6*u,-15*u,6*u,4*u,-0.6,0,7); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(6*u,-15*u,6*u,4*u,0.6,0,7); ctx.stroke(); break;
+    case 'clock': C(0,0,15,'#f7f2e2'); ctx.strokeStyle = col; ctx.lineWidth = 4.4*u;
+      ctx.beginPath(); ctx.arc(0,0,14*u,0,7); ctx.stroke();
+      ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 3*u; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,-9*u);
+      ctx.moveTo(0,0); ctx.lineTo(pattern ? -8*u : 8*u, 4*u); ctx.stroke(); C(0,0,2,'#d94f3d'); break;
+    case 'fish': ctx.beginPath(); ctx.ellipse(-2*u,0,14*u,8.5*u,0,0,7); ctx.fillStyle = col; ctx.fill(); outline(ctx);
+      ctx.beginPath(); ctx.ellipse(-2*u,0,14*u,8.5*u,0,0,7); stripes();
+      P([[10,0],[19,-8],[19,8]], dark); C(-9,-2,2,'#ffffff'); C(-9,-2,1.1,'#1c1408');
+      ctx.strokeStyle = dark; ctx.lineWidth = 2*u; ctx.beginPath(); ctx.arc(-4*u,0,6*u,-1,1); ctx.stroke(); break;
+    case 'key': ctx.strokeStyle = col; ctx.lineWidth = 4.6*u;
+      ctx.beginPath(); ctx.arc(-8*u,-6*u,7.5*u,0,7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-3*u,-1*u); ctx.lineTo(13*u,15*u); ctx.stroke();
+      ctx.lineWidth = 4*u; ctx.beginPath(); ctx.moveTo(8*u,10*u); ctx.lineTo(14*u,6*u);
+      ctx.moveTo(12*u,14*u); ctx.lineTo(18*u,10*u); ctx.stroke();
+      if (pattern) C(-8,-6,2.6,'#ef476f'); break;
+    case 'snow': C(0,10,10,'#ffffff'); C(0,-6,7.4,'#ffffff'); C(-2.4,-8,1.3,'#1c1408'); C(2.4,-8,1.3,'#1c1408');
+      P([[0,-5],[8,-3.4],[0,-2]], '#fb8500'); Rr(-6,-16,12,3.4,col); Rr(-4.4,-21,8.8,5.4,col);
+      ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 2.6*u;
+      ctx.beginPath(); ctx.moveTo(-8*u,6*u); ctx.lineTo(-17*u,-2*u); ctx.moveTo(8*u,6*u); ctx.lineTo(17*u,0); ctx.stroke();
+      C(0,7,1.7,'#2b2118'); C(0,12,1.7, pattern ? '#ef476f' : '#2b2118'); break;
+    case 'train': Rr(-18,-8,30,17,col); Rr(8,-15,11,24,shade(col,0.85)); Rr(10,-12,7,7,'#ffe9a8');
+      Rr(-15,-4,6,6,'#ffe9a8'); Rr(-6,-4,6,6, pattern ? '#ff9a86' : '#ffe9a8');
+      Rr(-16,-16,6,8,dark); C(-11,12,4.6,'#2b2118'); C(2,12,4.6,'#2b2118'); C(14,12,4.6,'#2b2118');
+      ctx.fillStyle = 'rgba(255,255,255,0.8)'; C(-13,-20,3.4,'rgba(255,255,255,0.85)'); C(-9,-24,2.6,'rgba(255,255,255,0.7)'); break;
+    case 'crown': P([[-15,12],[-17,-8],[-6,2],[0,-14],[6,2],[17,-8],[15,12]], col);
+      Rr(-15,12,30,5,dark); C(-17,-10,3,'#ef476f'); C(0,-16,3.4,'#4cc9f0'); C(17,-10,3,'#06d6a0');
+      if (pattern) C(0,5,3.4,'#ffffff'); break;
+    default: C(0,0,12,col);
+  }
+  ctx.restore();
+}
+
+/* ---------- game state ---------- */
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot');           // screenshot states: 1..4 (frozen, pre-found)
+const state = {
+  scene: 0, tier: 2, mode: 'campaign',     // campaign | blitz
+  slots: [], diffs: [], found: new Set(),
+  score: 0, streak: 0, bestStreak: 0, wrong: 0, hintsLeft: 3, hintsUsed: 0,
+  elapsed: 0, blitzLeft: 90, repaintLeft: 30, playing: false, over: false,
+  hintPulse: null, wrongMark: null, hover: null, muted: false,
+  done: new Set(JSON.parse(localStorage.getItem('wetpaint-done') || '[]')),
+};
+let audio = null;
+function beep(freq, dur, type = 'sine', gain = 0.12) {
+  if (state.muted) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) { /* sound is optional */ }
+}
+function banner(text, ms = 1600) {
+  const b = $('banner'); b.textContent = text; b.classList.add('show');
+  clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove('show'), ms);
+}
+
+/* Build the slot table for a scene: one object per filled layout cell. */
+function buildSlots(sc) {
+  const slots = [], R = rng(sc.seed * 31 + 7);
+  sc.layout.forEach((row, r) => {
+    [...row.padEnd(COLS, '.')].slice(0, COLS).forEach((ch, c) => {
+      if (ch === '.' || !PROPS[ch]) return;
+      slots.push({
+        idx: slots.length, type: PROPS[ch], col: c, row: r,
+        x: cellX(c) + (R() - 0.5) * 12, y: cellY(r) + (R() - 0.5) * 10,
+        s: 21 + R() * 6, colour: sc.cols[(r * 3 + c * 5 + sc.seed) % sc.cols.length],
+        flip: R() > 0.72, pattern: R() > 0.78, rot: (R() - 0.5) * 0.07,
+      });
+    });
+  });
+  return slots;
+}
+/* 10 authored difference slots per scene, spread across the painting. */
+function buildDiffs(sc, slots, count) {
+  const diffs = [], n = slots.length, step = Math.floor(n / 10);
+  for (let i = 0; i < count; i++) {
+    const slot = slots[(sc.seed % step + i * step + (i % 3)) % n];
+    let mut = MUTATIONS[i];
+    if (mut === 'flip' && !ASYMMETRIC.has(slot.type)) mut = 'recolour';
+    if (mut === 'pattern' && ['bird','anchor','key'].includes(slot.type)) mut = 'resize';
+    diffs.push({ id: i, slot: slot.idx, mut, x: slot.x, y: slot.y });
+  }
+  return diffs;
+}
+function startScene(sceneIdx, keepScore = false) {
+  state.scene = ((sceneIdx % SCENES.length) + SCENES.length) % SCENES.length;
+  const sc = SCENES[state.scene], tier = TIERS[state.tier];
+  state.slots = buildSlots(sc);
+  state.diffs = buildDiffs(sc, state.slots, tier.diffs);
+  state.found = new Set(); state.wrong = 0; state.hintsUsed = 0;
+  state.hintsLeft = tier.hints; state.elapsed = 0;
+  state.repaintLeft = tier.repaint; state.playing = true; state.over = false;
+  state.hintPulse = null; state.wrongMark = null;
+  if (!keepScore) { state.score = 0; state.streak = 0; state.bestStreak = 0; }
+  $('overlay').classList.remove('show');
+  syncHud(); draw();
+}
+function remaining() { return state.diffs.length - state.found.size; }
+
+/* The forgery side: same painting with each live difference applied. */
+function forgedSlot(slot) {
+  const d = state.diffs.find(d => d.slot === slot.idx);
+  if (!d) return slot;
+  const sc = SCENES[state.scene], out = { ...slot };
+  if (d.mut === 'remove') return null;
+  if (d.mut === 'recolour') out.colour = sc.cols[(sc.cols.indexOf(slot.colour) + 3) % sc.cols.length];
+  if (d.mut === 'move') { out.x += slot.col >= COLS - 1 ? -30 : 30; out.y += slot.row >= ROWS - 1 ? -16 : 14; }
+  if (d.mut === 'resize') out.s = slot.s * 1.5;
+  if (d.mut === 'flip') out.flip = !slot.flip;
+  if (d.mut === 'pattern') out.pattern = !slot.pattern;
+  if (d.mut === 'rotate') out.rot = slot.rot + 0.42;
+  return out;
+}
+function paint(canvas, forged) {
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  const sc = SCENES[state.scene];
+  paintBackdrop(ctx, sc);
+  for (const slot of state.slots) {
+    const s = forged ? forgedSlot(slot) : slot;
+    if (!s) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.beginPath(); ctx.ellipse(s.x, s.y + s.s * 0.92, s.s * 0.95, s.s * 0.26, 0, 0, 7); ctx.fill();
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot); ctx.translate(-s.x, -s.y);
+    drawProp(ctx, s.type, s.x, s.y, s.s, s.colour, s.flip, s.pattern);
+    ctx.restore();
+  }
+  // found markers: green ring + tick on BOTH paintings
+  for (const id of state.found) {
+    const d = state.diffs[id];
+    ctx.strokeStyle = '#2fbf5a'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(d.x, d.y, 30, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(d.x, d.y, 34, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#2fbf5a'; ctx.beginPath(); ctx.arc(d.x + 24, d.y - 24, 10, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.moveTo(d.x + 19, d.y - 24); ctx.lineTo(d.x + 23, d.y - 20); ctx.lineTo(d.x + 29, d.y - 29); ctx.stroke();
+  }
+  if (state.hintPulse && performance.now() < state.hintPulse.until) {
+    const d = state.hintPulse.d, t = (state.hintPulse.until - performance.now()) / 1000;
+    ctx.strokeStyle = `rgba(255,215,106,${0.45 + 0.4 * Math.sin(t * 9)})`; ctx.lineWidth = 4;
+    ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.arc(d.x, d.y, 38 + 6 * Math.sin(t * 9), 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (state.wrongMark && performance.now() < state.wrongMark.until && state.wrongMark.forged === forged) {
+    const m = state.wrongMark;
+    ctx.strokeStyle = '#ff4a3a'; ctx.lineWidth = 5; ctx.beginPath();
+    ctx.moveTo(m.x - 13, m.y - 13); ctx.lineTo(m.x + 13, m.y + 13);
+    ctx.moveTo(m.x + 13, m.y - 13); ctx.lineTo(m.x - 13, m.y + 13); ctx.stroke();
+  }
+  if (state.hover && state.hover.forged === forged && state.playing && !state.over) {
+    ctx.strokeStyle = 'rgba(255,243,214,0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(state.hover.x, state.hover.y, 26, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(state.hover.x - 34, state.hover.y); ctx.lineTo(state.hover.x - 18, state.hover.y);
+    ctx.moveTo(state.hover.x + 18, state.hover.y); ctx.lineTo(state.hover.x + 34, state.hover.y);
+    ctx.moveTo(state.hover.x, state.hover.y - 34); ctx.lineTo(state.hover.x, state.hover.y - 18);
+    ctx.moveTo(state.hover.x, state.hover.y + 18); ctx.lineTo(state.hover.x, state.hover.y + 34); ctx.stroke();
+  }
+  // gilt inner edge
+  ctx.strokeStyle = 'rgba(60,40,14,0.55)'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+}
+function draw() { paint($('left'), false); paint($('right'), true); }
+
+function fmt(sec) { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function syncHud() {
+  const sc = SCENES[state.scene], tier = TIERS[state.tier];
+  $('sceneLab').textContent = state.mode === 'blitz'
+    ? `BLITZ · Gallery ${state.scene + 1} of 12 · ${tier.name}`
+    : `Gallery ${state.scene + 1} of 12 · ${tier.name} · ${tier.diffs} forgeries`;
+  $('sceneName').textContent = sc.name;
+  $('counter').textContent = `${state.found.size} / ${state.diffs.length} · ${remaining()} REMAIN`;
+  $('timerLab').textContent = state.mode === 'blitz' ? 'Blitz clock' : 'Time';
+  $('timer').textContent = fmt(state.mode === 'blitz' ? state.blitzLeft : state.elapsed);
+  $('score').textContent = `${state.score} · x${state.streak}`;
+  const rp = $('repaintPlaque');
+  if (state.mode === 'blitz') { $('repaint').textContent = 'BLITZ'; rp.classList.remove('warn'); }
+  else if (!tier.repaint) { $('repaint').textContent = 'DRY'; rp.classList.remove('warn'); }
+  else {
+    $('repaint').textContent = Math.ceil(state.repaintLeft) + 's';
+    rp.classList.toggle('warn', state.repaintLeft <= 7 && state.playing && !state.over);
+  }
+  $('hintBtn').textContent = `Hint (${state.hintsLeft})`;
+  $('hintBtn').disabled = state.hintsLeft <= 0 || state.over;
+  $('modeBtn').classList.toggle('on', state.mode === 'blitz');
+  $('modeBtn').textContent = state.mode === 'blitz' ? 'Campaign' : 'Blitz 90s';
+  const dots = $('dots'); dots.innerHTML = '';
+  state.diffs.forEach(d => { const el = document.createElement('div');
+    el.className = 'dot' + (state.found.has(d.id) ? ' found' : ''); dots.appendChild(el); });
+  document.querySelectorAll('#levels button').forEach((b, i) => {
+    b.classList.toggle('on', i === state.scene);
+    b.classList.toggle('done', state.done.has(i));
+  });
+}
+
+/* THE counter-conventional rule: an unfound difference migrates. */
+function repaint() {
+  const unfound = state.diffs.filter(d => !state.found.has(d.id));
+  if (!unfound.length) return;
+  const d = unfound[Math.floor(Math.random() * unfound.length)];
+  const taken = new Set(state.diffs.map(x => x.slot));
+  const free = state.slots.filter(s => !taken.has(s.idx) &&
+    (d.mut !== 'flip' || ASYMMETRIC.has(s.type)) &&
+    (d.mut !== 'pattern' || !['bird','anchor'].includes(s.type)));
+  if (!free.length) return;
+  const target = free[Math.floor(Math.random() * free.length)];
+  d.slot = target.idx; d.x = target.x; d.y = target.y;
+  banner('THE FORGER REPAINTED ONE — it moved!', 1900);
+  beep(196, 0.22, 'sawtooth', 0.07); setTimeout(() => beep(147, 0.3, 'sawtooth', 0.07), 130);
+}
+
+function clickPainting(forged, ev) {
+  if (!state.playing || state.over) return;
+  const rect = ev.target.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) / rect.width * W;
+  const y = (ev.clientY - rect.top) / rect.height * H;
+  let best = null, bestDist = 38;
+  for (const d of state.diffs) {
+    if (state.found.has(d.id)) continue;
+    const dist = Math.hypot(d.x - x, d.y - y);
+    if (dist < bestDist) { bestDist = dist; best = d; }
+  }
+  if (best) {
+    state.found.add(best.id); state.streak++; state.bestStreak = Math.max(state.bestStreak, state.streak);
+    const gain = 100 + (state.streak - 1) * 25;
+    state.score += gain;
+    beep(660 + state.streak * 60, 0.14, 'triangle', 0.14);
+    if (state.streak >= 3) banner(`STREAK x${state.streak} · +${gain}`, 900);
+    if (remaining() === 0) return sceneCleared();
+  } else {
+    state.wrong++; state.streak = 0; state.score = Math.max(0, state.score - 50);
+    state.wrongMark = { x, y, forged, until: performance.now() + 650 };
+    if (state.mode === 'blitz') state.blitzLeft = Math.max(0, state.blitzLeft - 3);
+    beep(140, 0.18, 'square', 0.06);
+  }
+  syncHud(); draw();
+}
+function sceneCleared() {
+  state.done.add(state.scene);
+  localStorage.setItem('wetpaint-done', JSON.stringify([...state.done]));
+  if (state.mode === 'blitz') {
+    state.blitzLeft += 12; state.score += 250;
+    banner(`GALLERY CLEARED · +12s · next forgery`, 1400);
+    beep(880, 0.2, 'triangle', 0.14);
+    startScene(state.scene + 1, true); syncHud(); return;
+  }
+  state.over = true; state.playing = false;
+  const secs = Math.round(state.elapsed);
+  const stars = (state.wrong + state.hintsUsed * 2) <= 1 ? 3 : (state.wrong + state.hintsUsed * 2) <= 5 ? 2 : 1;
+  state.score += Math.max(0, 600 - secs * 3);
+  $('cardTitle').textContent = state.scene === SCENES.length - 1 ? 'The whole gallery, exposed!' : 'Forgery exposed!';
+  $('cardStars').innerHTML = '&#9733;'.repeat(stars) + '<span style="opacity:.25">' + '&#9733;'.repeat(3 - stars) + '</span>';
+  $('cardText').innerHTML = `<b>${SCENES[state.scene].name}</b> — all ${state.diffs.length} forgeries found in ${fmt(secs)}<br>` +
+    `Wrong clicks ${state.wrong} · hints ${state.hintsUsed} · best streak x${state.bestStreak}<br>Score <b>${state.score}</b>` +
+    (state.done.size >= 12 ? '<br>All 12 galleries cleared. The forger retires.' : `<br>Galleries cleared: ${state.done.size} / 12`);
+  $('cardNext').textContent = state.scene === SCENES.length - 1 ? 'Back to gallery 1' : 'Next gallery ▶';
+  $('overlay').classList.add('show');
+  beep(784, 0.18, 'triangle', 0.14); setTimeout(() => beep(1047, 0.3, 'triangle', 0.14), 160);
+  syncHud(); draw();
+}
+function useHint() {
+  if (state.hintsLeft <= 0 || state.over || !state.playing) return;
+  const unfound = state.diffs.filter(d => !state.found.has(d.id));
+  if (!unfound.length) return;
+  state.hintsLeft--; state.hintsUsed++; state.score = Math.max(0, state.score - 75);
+  state.hintPulse = { d: unfound[Math.floor(Math.random() * unfound.length)], until: performance.now() + 2400 };
+  beep(1175, 0.16, 'sine', 0.1); syncHud(); draw();
+}
+
+/* clock */
+let lastTick = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = (now - lastTick) / 1000; lastTick = now;
+  if (SHOT || !state.playing || state.over) { if (state.hintPulse || state.wrongMark) draw(); return; }
+  state.elapsed += dt;
+  if (state.mode === 'blitz') {
+    state.blitzLeft -= dt;
+    if (state.blitzLeft <= 0) {
+      state.blitzLeft = 0; state.over = true; state.playing = false;
+      $('cardTitle').textContent = 'The paint dried.';
+      $('cardStars').innerHTML = '&#9733;'.repeat(Math.min(3, 1 + Math.floor(state.done.size / 4)));
+      $('cardText').innerHTML = `Blitz over — score <b>${state.score}</b> · best streak x${state.bestStreak}<br>` +
+        `Reached gallery ${state.scene + 1} of 12 (${SCENES[state.scene].name}).`;
+      $('cardNext').textContent = 'Blitz again';
+      $('overlay').classList.add('show'); beep(220, 0.4, 'triangle', 0.12);
+    }
+  } else if (TIERS[state.tier].repaint && remaining() > 0) {
+    state.repaintLeft -= dt;
+    if (state.repaintLeft <= 0) { repaint(); state.repaintLeft = TIERS[state.tier].repaint; draw(); }
+  }
+  syncHud();
+  if (state.hintPulse || state.wrongMark) draw();
+}, 100);
+
+/* controls */
+const levelsEl = $('levels');
+SCENES.forEach((sc, i) => { const b = document.createElement('button'); b.textContent = i + 1;
+  b.title = sc.name; b.onclick = () => { state.mode = 'campaign'; startScene(i); }; levelsEl.appendChild(b); });
+$('left').addEventListener('click', e => clickPainting(false, e));
+$('right').addEventListener('click', e => clickPainting(true, e));
+for (const [id, forged] of [['left', false], ['right', true]]) {
+  $(id).addEventListener('mousemove', e => { const r = e.target.getBoundingClientRect();
+    state.hover = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H, forged }; draw(); });
+  $(id).addEventListener('mouseleave', () => { state.hover = null; draw(); });
+}
+$('hintBtn').onclick = useHint;
+$('restartBtn').onclick = () => { if (state.mode === 'blitz') state.blitzLeft = 90; startScene(state.scene); };
+$('nextBtn').onclick = () => startScene(state.scene + 1, state.mode === 'blitz');
+$('tier').onchange = e => { state.tier = +e.target.value; startScene(state.scene); };
+$('modeBtn').onclick = () => {
+  state.mode = state.mode === 'blitz' ? 'campaign' : 'blitz';
+  state.blitzLeft = 90; startScene(state.mode === 'blitz' ? 0 : state.scene);
+  if (state.mode === 'blitz') banner('BLITZ — 90 seconds, clear galleries for +12s', 1800);
+};
+$('soundBtn').onclick = e => { state.muted = !state.muted; e.target.classList.toggle('on', state.muted); };
+$('cardNext').onclick = () => {
+  if (state.mode === 'blitz') { state.blitzLeft = 90; startScene(0); }
+  else startScene(state.scene + 1, true);
+};
+$('cardAgain').onclick = () => { if (state.mode === 'blitz') state.blitzLeft = 90; startScene(state.scene); };
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'h') useHint();
+  else if (k === 'r') $('restartBtn').click();
+  else if (k === 'n' || k === 'enter') { if (state.over) $('cardNext').click(); else $('nextBtn').click(); }
+  else if (k === 'b') $('modeBtn').click();
+});
+
+/* boot + deterministic screenshot states (real game states, frozen clock) */
+const SHOTS = {
+  1: { scene: 0, tier: 2, mode: 'campaign', found: 3, elapsed: 47, repaint: 6, score: 375, streak: 3 },
+  2: { scene: 1, tier: 3, mode: 'campaign', found: 4, elapsed: 83, repaint: 18, score: 550, streak: 2 },
+  3: { scene: 3, tier: 2, mode: 'blitz', found: 5, blitz: 54, score: 925, streak: 5 },
+  4: { scene: 6, tier: 4, mode: 'campaign', found: 6, elapsed: 121, repaint: 9, score: 1100, streak: 4 },
+};
+if (SHOT && SHOTS[SHOT]) {
+  const s = SHOTS[SHOT];
+  state.tier = s.tier; state.mode = s.mode; $('tier').value = s.tier;
+  startScene(s.scene);
+  state.found = new Set(state.diffs.slice(0, s.found).map(d => d.id));
+  state.elapsed = s.elapsed || 0; state.blitzLeft = s.blitz || 90;
+  state.repaintLeft = s.repaint || TIERS[s.tier].repaint;
+  state.score = s.score; state.streak = s.streak; state.bestStreak = s.streak;
+  state.done = new Set([0, 1, 2].filter(i => i !== s.scene));
+  syncHud(); draw();
+} else {
+  startScene(0);
+}
+</script>
+</body>
+</html>
